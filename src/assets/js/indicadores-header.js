@@ -16,6 +16,10 @@
 
   const REFRESH_MS = 5 * 60 * 1000;
   const originalFetch = window.fetch.bind(window);
+  const FEATURE_FLAGS = {
+    alertas: false,
+    mensajeria: false,
+  };
   const ALERTAS_OVERLAY_ID = 'texproAlertasPendientesOverlay';
   const ALERTAS_STYLE_ID   = 'texproAlertasPendientesStyles';
   const ALERTAS_SESSION_PREFIX = 'alertasPendientesMostradas:';
@@ -23,6 +27,8 @@
   const ALERTAS_BELL_BADGE_ID = 'texproAlertasCampanaBadge';
   const ALERTAS_BELL_PANEL_ID = 'texproAlertasCampanaPanel';
   const ALERTAS_BELL_LIST_ID = 'texproAlertasCampanaList';
+  const MENSAJERIA_BELL_ID = 'texproMensajeriaBtn';
+  const MENSAJERIA_BELL_BADGE_ID = 'texproMensajeriaBadge';
 
   function debeFusionarVentasAsignadas() {
     return window.location.pathname.includes('/src/modulo/ventas/dashboard/');
@@ -462,6 +468,7 @@
   }
 
   function renderAlertasPendientesModal(alertas) {
+    if (!FEATURE_FLAGS.alertas) return;
     if (!alertas || !alertas.length) return;
     crearEstilosAlertasPendientes();
 
@@ -541,6 +548,7 @@
   }
 
   async function fetchAlertasPendientesGlobal() {
+    if (!FEATURE_FLAGS.alertas) return null;
     const token = getToken();
     if (!token) return null;
     try {
@@ -557,6 +565,7 @@
   }
 
   async function cargarBadgeAlertasGlobal() {
+    if (!FEATURE_FLAGS.alertas) return 0;
     const token = getToken();
     if (!token) return 0;
     try {
@@ -581,6 +590,7 @@
   }
 
   function renderResumenCampanaGlobal(alertas) {
+    if (!FEATURE_FLAGS.alertas) return;
     crearEstilosAlertasPendientes();
     const panel = document.getElementById(ALERTAS_BELL_PANEL_ID);
     if (!panel) return;
@@ -637,6 +647,7 @@
   }
 
   async function cargarResumenCampanaGlobal() {
+    if (!FEATURE_FLAGS.alertas) return 0;
     const panel = document.getElementById(ALERTAS_BELL_PANEL_ID);
     const btn = document.getElementById(ALERTAS_BELL_ID);
     if (!panel || !btn) return;
@@ -660,7 +671,34 @@
     renderResumenCampanaGlobal(alertas);
   }
 
+  async function cargarResumenMensajeriaGlobal() {
+    if (!FEATURE_FLAGS.mensajeria) return 0;
+    const badge = document.getElementById(MENSAJERIA_BELL_BADGE_ID);
+    if (!badge) return 0;
+
+    try {
+      const res = await originalFetch('/api/mensajeria/no-leidos', {
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+      const data = await res.json().catch(() => null);
+      const total = Number(data?.data?.total || 0);
+      if (total > 0) {
+        badge.textContent = total > 99 ? '99+' : String(total);
+        badge.style.display = 'inline-flex';
+      } else {
+        badge.textContent = '0';
+        badge.style.display = 'none';
+      }
+      return total;
+    } catch {
+      badge.textContent = '0';
+      badge.style.display = 'none';
+      return 0;
+    }
+  }
+
   function crearCampanaAlertasGlobal() {
+    if (!FEATURE_FLAGS.alertas) return;
     if (document.getElementById(ALERTAS_BELL_ID)) return;
     const headerRight = document.querySelector('.main-header .header-right');
     if (!headerRight) return;
@@ -723,7 +761,35 @@
     }, true);
   }
 
+  function crearAccesoMensajeriaGlobal() {
+    if (!FEATURE_FLAGS.mensajeria) return;
+    if (document.getElementById(MENSAJERIA_BELL_ID)) return;
+    const headerRight = document.querySelector('.main-header .header-right');
+    if (!headerRight) return;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'texpro-alertas-campana-wrap';
+    wrap.innerHTML = `
+      <button type="button" class="texpro-alertas-campana-btn" id="${MENSAJERIA_BELL_ID}" aria-label="Mensajería" aria-haspopup="false" title="Mensajería interna">
+        <span aria-hidden="true">💬</span>
+        <span class="texpro-alertas-campana-badge" id="${MENSAJERIA_BELL_BADGE_ID}" style="display:none">0</span>
+      </button>
+    `;
+
+    const notifWrapper = headerRight.querySelector('.notif-wrapper');
+    headerRight.insertBefore(wrap, notifWrapper || headerRight.firstChild);
+
+    const btn = wrap.querySelector(`#${MENSAJERIA_BELL_ID}`);
+    btn?.addEventListener('click', () => {
+      window.location.href = '/src/modulo/varios/mensajeria/index.html';
+    });
+
+    cargarResumenMensajeriaGlobal();
+    setInterval(cargarResumenMensajeriaGlobal, 60 * 1000);
+  }
+
   async function verificarAlertasPendientesAlIngreso() {
+    if (!FEATURE_FLAGS.alertas) return;
     const key = getAlertasSessionKey();
     if (sessionStorage.getItem(key) === '1') return;
     const alertas = await fetchAlertasPendientesGlobal();
@@ -928,6 +994,7 @@ function cargarSidebarModulos() {
     activarAutoRefreshFiltros();
     activarMenuGerenciaAdmin();
     crearCampanaAlertasGlobal();
+    crearAccesoMensajeriaGlobal();
     cargarBadgeAlertasGlobal();
     verificarAlertasPendientesAlIngreso();
     setInterval(cargarIndicadores, REFRESH_MS);
